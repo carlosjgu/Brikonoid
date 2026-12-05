@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <!-- Ocupa toda la pantalla del móvil y no deja hacer zoom con los dedos -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Brikonoid</title>
+  <meta name="description" content="Rompeladrillos para móvil: una pala, una bola y tres niveles.">
+  <meta name="theme-color" content="#080c1a">
+
+  <!-- Ficha del juego como app: nombre, icono, pantalla completa y vertical -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+
+  <!-- Lo mismo, en el idioma que entiende el iPhone -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Brikonoid">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- El "marco" es el hueco disponible en pantalla; el "lienzo" es donde se dibuja el juego -->
+  <div id="marco">
+    <canvas id="lienzo"></canvas>
+  </div>
+  <script src="game.js"></script>
+</body>
+</html>

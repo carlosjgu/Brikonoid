@@ -1,0 +1,36 @@
+/* Aspecto de la página que rodea al juego. El juego en sí se dibuja en game.js. */
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #080c1a;
+  overflow: hidden;              /* la página no se desplaza */
+  overscroll-behavior: none;     /* sin "rebote" al arrastrar en el móvil */
+  touch-action: none;            /* el dedo mueve la pala, no la página */
+  -webkit-user-select: none;     /* no se selecciona texto al mantener pulsado */
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  height: 100dvh;
+  box-sizing: border-box;
+  /* Deja libres la zona de la cámara y la barra inferior del iPhone */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+#marco {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#lienzo {
+  display: block;
+  touch-action: none;
+}
