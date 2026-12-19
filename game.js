@@ -1,7 +1,7 @@
 'use strict';
 
 /* =========================================================
-   BRIKONOID — Versión 2, paso 6: efectos visuales (chispas y destello de la pala)
+   BRIKONOID — Versión 2, paso 7: la bola acelera con cada golpe en la pala
    Partida completa: vidas, tres niveles, marcador, pantallas, sonidos y récord.
    Todo se hace con código: no hay imágenes ni archivos de sonido.
    ========================================================= */
@@ -144,6 +144,10 @@ const PREMIOS = {
 };
 const PALA_ANCHA = 1.5;   // con el premio, la pala mide una vez y media lo normal
 const BOLA_LENTA = 0.7;   // con el premio, la bola va al 70 % de su velocidad (un 30 % más despacio)
+// La bola acelera con cada golpe en la pala. porGolpe: cuánto sube cada vez, como parte de la
+// velocidad del nivel (0.02 = un 2 %). maximo: tope de la subida (0.4 = un 40 % más rápida).
+// Vuelve a la velocidad del nivel en cada saque: al perder una vida y al cambiar de nivel.
+const ACELERACION = { porGolpe: 0.02, maximo: 0.4 };
 // maximo: cuántas bolas puede haber a la vez. apertura: grados que separan el rumbo de una
 // bola del de la de al lado cuando se dividen.
 const TRES_BOLAS = { maximo: 3, apertura: 25 };
@@ -185,6 +189,7 @@ let vidas = VIDAS_INICIALES;
 let record = leerRecord();    // mejor puntuación, guardada en este móvil
 let nuevoRecord = false;
 let velocidadBola = NIVELES[0].velocidad;
+let golpesDePala = 0;         // golpes en la pala desde el último saque (hacen acelerar la bola)
 
 let toqueBloqueadoHasta = 0;  // evita lanzar o reiniciar sin querer justo tras un cambio
 let ladrillos = [];
@@ -498,9 +503,11 @@ function actualizarEfectosVisuales(tiempo) {
 
 // ---------- PREMIOS ----------
 
-// Velocidad a la que tiene que ir la bola ahora mismo (más despacio con la bola lenta).
+// Velocidad a la que tiene que ir la bola ahora mismo: la del nivel, más lo que ha acelerado
+// con los golpes en la pala, y más despacio si está activo el premio de bola lenta.
 function rapidezBola() {
-  return velocidadBola * (efectos.bolaLenta > 0 ? BOLA_LENTA : 1);
+  const subida = Math.min(golpesDePala * ACELERACION.porGolpe, ACELERACION.maximo);
+  return velocidadBola * (1 + subida) * (efectos.bolaLenta > 0 ? BOLA_LENTA : 1);
 }
 
 // Pone todas las bolas a la velocidad que toca, sin cambiarles el rumbo.
@@ -656,8 +663,9 @@ function crearBola(x, y, vx, vy) {
   return { x, y, vx, vy, pegada: false, desfase: 0, sinProgreso: 0 };
 }
 
-// Deja una sola bola, descansando sobre la pala.
+// Deja una sola bola, descansando sobre la pala. Cada saque empieza a la velocidad del nivel.
 function ponerBolaDeSaque() {
+  golpesDePala = 0;
   const bola = crearBola(0, 0, 0, 0);
   bola.pegada = true;
   bolas = [bola];
@@ -705,6 +713,9 @@ function dirigirDesdePala(bola) {
 function rebotarEnPala(bola) {
   bola.y = pala.y - BOLA.radio;
   bola.sinProgreso = 0;
+  // Cada golpe en la pala acelera un poco el juego (también a las otras bolas, si las hay)
+  golpesDePala++;
+  ajustarRapidezBola();
   if (efectos.pegajosa > 0) {
     // Pala pegajosa: la bola se queda donde ha caído hasta que se levante el dedo
     bola.pegada = true;
