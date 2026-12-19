@@ -1,8 +1,8 @@
 'use strict';
 
 /* =========================================================
-   BRIKONOID — Versión 2, paso 7: la bola acelera con cada golpe en la pala
-   Partida completa: vidas, tres niveles, marcador, pantallas, sonidos y récord.
+   BRIKONOID — Versión 3: cinco niveles, selector de niveles y bola que acelera hasta un 60 %
+   Partida completa: vidas, cinco niveles, marcador, pantallas, sonidos y récord.
    Todo se hace con código: no hay imágenes ni archivos de sonido.
    ========================================================= */
 
@@ -16,9 +16,14 @@ const TECHO = 44;       // franja de arriba donde va el marcador
 const VIDAS_INICIALES = 3;
 const VIDAS_MAXIMAS = 5;   // tope al que se puede llegar con el premio de vida extra
 
-// Nombres con los que el móvil guarda el récord y la elección de silencio en su memoria.
+// Nombres con los que el móvil guarda en su memoria el récord, la elección de silencio
+// y el nivel más alto al que se ha llegado.
 const CLAVE_RECORD = 'brikonoid.record';
 const CLAVE_SILENCIO = 'brikonoid.silencio';
+const CLAVE_NIVEL = 'brikonoid.nivel';
+
+// Selector de niveles de la pantalla de inicio: una casilla cuadrada por nivel.
+const SELECTOR = { lado: 56, hueco: 10 };
 
 // Botones de la franja de arriba. "x" y "ancho" marcan la zona que responde al dedo.
 const BOTONES = [
@@ -48,8 +53,8 @@ const LADRILLOS = {
   margenSuperior: 84,   // distancia desde arriba hasta la primera fila
 };
 
-// Los tres niveles.
-// - velocidad: lo rápido que va la bola (unidades de juego por segundo).
+// Los cinco niveles.
+// - velocidad: lo rápido que sale la bola (unidades de juego por segundo).
 // - puntos: lo que suma cada ladrillo roto (los de dos golpes valen el doble).
 // - dibujo: cada carácter es una casilla. Siempre 8 por fila.
 //     0 a 5  ladrillo normal; el número es su color (el orden de COLORES.filas)
@@ -95,6 +100,38 @@ const NIVELES = [
       'EE..FF..',
       '..00..11',
       '..##..##',
+    ],
+  },
+  {
+    // Nivel 4, "reloj de arena": ancho arriba y abajo, estrecho en el centro,
+    // con dos pilares irrompibles a cada lado de la cintura.
+    velocidad: 420,
+    puntos: 40,
+    dibujo: [
+      '00000000',
+      '.111111.',
+      '..2CC2..',
+      '#..33..#',
+      '#..44..#',
+      '..5FF5..',
+      '.000000.',
+      '11111111',
+    ],
+  },
+  {
+    // Nivel 5, "castillo": almenas de dos golpes arriba, muros enteros,
+    // cuatro bloques irrompibles dentro y dos pies de dos golpes abajo.
+    velocidad: 440,
+    puntos: 50,
+    dibujo: [
+      'A.A..A.A',
+      '11111111',
+      '2#2CC2#2',
+      '3.3..3.3',
+      '4.4EE4.4',
+      '5#5555#5',
+      '00000000',
+      '.B....B.',
     ],
   },
 ];
@@ -145,9 +182,9 @@ const PREMIOS = {
 const PALA_ANCHA = 1.5;   // con el premio, la pala mide una vez y media lo normal
 const BOLA_LENTA = 0.7;   // con el premio, la bola va al 70 % de su velocidad (un 30 % más despacio)
 // La bola acelera con cada golpe en la pala. porGolpe: cuánto sube cada vez, como parte de la
-// velocidad del nivel (0.02 = un 2 %). maximo: tope de la subida (0.4 = un 40 % más rápida).
+// velocidad del nivel (0.02 = un 2 %). maximo: tope de la subida (0.6 = un 60 % más rápida).
 // Vuelve a la velocidad del nivel en cada saque: al perder una vida y al cambiar de nivel.
-const ACELERACION = { porGolpe: 0.02, maximo: 0.4 };
+const ACELERACION = { porGolpe: 0.02, maximo: 0.6 };
 // maximo: cuántas bolas puede haber a la vez. apertura: grados que separan el rumbo de una
 // bola del de la de al lado cuando se dividen.
 const TRES_BOLAS = { maximo: 3, apertura: 25 };
@@ -180,7 +217,7 @@ let escala = 1;               // cuántos píxeles de pantalla mide una unidad d
 // 'pausa'         partida detenida porque se salió de la app
 // 'nivelSuperado' aviso entre un nivel y el siguiente
 // 'finPartida'    se acabaron las vidas
-// 'victoria'      se completaron los tres niveles
+// 'victoria'      se completaron todos los niveles
 let estado = 'inicio';
 
 let nivel = 0;                // 0 = primer nivel
@@ -188,6 +225,9 @@ let puntos = 0;
 let vidas = VIDAS_INICIALES;
 let record = leerRecord();    // mejor puntuación, guardada en este móvil
 let nuevoRecord = false;
+// Nivel más alto al que se ha llegado (1 = solo el primero). Hasta ese se puede elegir en el inicio.
+let nivelAlcanzado = leerNivelAlcanzado();
+guardarNivelAlcanzado();
 let velocidadBola = NIVELES[0].velocidad;
 let golpesDePala = 0;         // golpes en la pala desde el último saque (hacen acelerar la bola)
 
@@ -257,6 +297,48 @@ function guardarRecord() {
   } catch (error) {
     // si el móvil no deja guardar, el récord vale solo mientras el juego esté abierto
   }
+}
+
+// ---------- NIVELES ABIERTOS ----------
+// Una partida puede empezar en cualquier nivel al que ya se haya llegado.
+// El móvil recuerda cuál es el más alto.
+
+// Lo máximo que se puede sumar en un nivel, rompiendo todos sus ladrillos.
+function puntosMaximos(numero) {
+  let total = 0;
+  for (const fila of NIVELES[numero].dibujo) {
+    for (const casilla of fila) {
+      if (casilla >= '0' && casilla <= '5') total += NIVELES[numero].puntos;
+      else if (casilla >= 'A' && casilla <= 'F') total += NIVELES[numero].puntos * 2;
+    }
+  }
+  return total;
+}
+
+function guardarNivelAlcanzado() {
+  try {
+    localStorage.setItem(CLAVE_NIVEL, String(nivelAlcanzado));
+  } catch (error) {
+    // si el móvil no deja guardar, los niveles abiertos valen solo mientras el juego esté abierto
+  }
+}
+
+function leerNivelAlcanzado() {
+  try {
+    const guardado = Number(localStorage.getItem(CLAVE_NIVEL));
+    if (Number.isInteger(guardado) && guardado >= 1) return Math.min(guardado, NIVELES.length);
+  } catch (error) {
+    // si el móvil no deja leer, se sigue con lo que diga el récord
+  }
+  // Sin dato guardado (se jugó antes de que existiera el selector), se deduce del récord:
+  // para tener tantos puntos como da un nivel entero, hay que haber pasado al siguiente.
+  let alcanzado = 1;
+  let acumulado = 0;
+  for (let numero = 0; numero < NIVELES.length - 1; numero++) {
+    acumulado += puntosMaximos(numero);
+    if (record >= acumulado) alcanzado = numero + 2;
+  }
+  return alcanzado;
 }
 
 // ---------- SONIDO ----------
@@ -414,16 +496,28 @@ function prepararSaque() {
 function cargarNivel(numero) {
   quitarPremios();
   nivel = numero;
+  // Llegar a un nivel lo deja abierto en el selector de la pantalla de inicio
+  if (nivel + 1 > nivelAlcanzado) {
+    nivelAlcanzado = nivel + 1;
+    guardarNivelAlcanzado();
+  }
   velocidadBola = NIVELES[nivel].velocidad;
   crearLadrillos(NIVELES[nivel].dibujo);
   prepararSaque();
 }
 
-function nuevaPartida() {
+// Empieza una partida de cero (0 puntos, todas las vidas) en el nivel elegido en el inicio.
+function nuevaPartida(desdeNivel = 0) {
   puntos = 0;
   vidas = VIDAS_INICIALES;
   nuevoRecord = false;
-  cargarNivel(0);
+  cargarNivel(desdeNivel);
+}
+
+// Al acabar una partida se vuelve a la pantalla de inicio, donde se elige nivel.
+function volverAlInicio() {
+  estado = 'inicio';
+  bloquearToque(400);
 }
 
 function terminarPartida(estadoFinal) {
@@ -1368,16 +1462,66 @@ function dibujarVelo() {
   ctx.fillRect(0, TECHO, ANCHO, alto - TECHO);
 }
 
+// Dónde va la casilla de un nivel en el selector de la pantalla de inicio (numero 0 = nivel 1).
+function casillaDeNivel(numero) {
+  const total = NIVELES.length * SELECTOR.lado + (NIVELES.length - 1) * SELECTOR.hueco;
+  return {
+    x: (ANCHO - total) / 2 + numero * (SELECTOR.lado + SELECTOR.hueco),
+    y: alto * 0.4 + 22,
+    lado: SELECTOR.lado,
+  };
+}
+
+function dibujarCandado(cx, cy) {
+  // El arco de arriba
+  ctx.strokeStyle = COLORES.textoSuave;
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx - 5.5, cy + 1);
+  ctx.lineTo(cx - 5.5, cy - 3);
+  ctx.arc(cx, cy - 3, 5.5, Math.PI, 0);
+  ctx.lineTo(cx + 5.5, cy + 1);
+  ctx.stroke();
+  // El cuerpo
+  ctx.fillStyle = COLORES.textoSuave;
+  rectanguloRedondeado(cx - 8.5, cy, 17, 13, 3);
+  ctx.fill();
+}
+
+// Selector de niveles: una casilla por nivel. Las de los niveles a los que ya se ha llegado
+// tienen su color y su número en grande; las demás salen apagadas y con un candado.
+function dibujarSelector() {
+  for (let numero = 0; numero < NIVELES.length; numero++) {
+    const { x, y, lado } = casillaDeNivel(numero);
+    const centroX = x + lado / 2;
+    if (numero + 1 <= nivelAlcanzado) {
+      dibujarBloque(x, y, lado, lado, COLORES.filas[numero % COLORES.filas.length], 7);
+      texto(String(numero + 1), centroX, y + lado / 2 + 1, 28, COLORES.fondoAbajo);
+    } else {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+      rectanguloRedondeado(x, y, lado, lado, 7);
+      ctx.fill();
+      ctx.strokeStyle = COLORES.linea;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      dibujarCandado(centroX, y + lado / 2 - 9);
+      texto(String(numero + 1), centroX, y + lado - 12, 13, COLORES.textoSuave);
+    }
+  }
+}
+
 function dibujarPantallaInicio() {
-  const logoY = alto * 0.3;
+  const logoY = alto * 0.22;
   dibujarLogo(logoY);
-  texto(`Récord: ${record}`, ANCHO / 2, logoY + 62, 17, COLORES.textoSuave, '600');
-  textoQueLate('Toca para jugar', alto * 0.58);
+  texto(`Récord: ${record}`, ANCHO / 2, logoY + 58, 17, COLORES.textoSuave, '600');
+  textoQueLate('Elige nivel', alto * 0.4);
+  dibujarSelector();
 
   // Indicación de cómo instalarlo (solo si se ha abierto en el navegador de un móvil)
   avisoInstalar.forEach((linea, i) => {
     const ultima = i === avisoInstalar.length - 1;
-    texto(linea, ANCHO / 2, alto * 0.7 + i * 19, 13, ultima ? COLORES.texto : COLORES.textoSuave, '600');
+    texto(linea, ANCHO / 2, alto * 0.4 + 124 + i * 19, 13, ultima ? COLORES.texto : COLORES.textoSuave, '600');
   });
 }
 
@@ -1404,7 +1548,7 @@ function dibujarFinal(titulo) {
   } else {
     texto(`Récord: ${record}`, ANCHO / 2, centroY + 8, 17, COLORES.textoSuave, '600');
   }
-  textoQueLate('Toca para jugar otra vez', centroY + 62);
+  textoQueLate('Toca para seguir', centroY + 62);
 }
 
 function dibujar() {
@@ -1475,7 +1619,8 @@ function moverPala(evento) {
 // estadoAlPulsar: en qué momento estaba el juego cuando ese dedo se apoyó.
 function tocar(estadoAlPulsar) {
   if (performance.now() < toqueBloqueadoHasta) return;
-  if (estado === 'inicio' || estado === 'finPartida' || estado === 'victoria') nuevaPartida();
+  // En la pantalla de inicio la partida empieza al tocar una casilla de nivel (ver alSoltar)
+  if (estado === 'finPartida' || estado === 'victoria') volverAlInicio();
   else if (estado === 'listo') lanzarBola();
   else if (estado === 'nivelSuperado') cargarNivel(nivel + 1);
   // De la pausa se sale con un toque completo hecho durante la pausa. Así, levantar el
@@ -1485,12 +1630,41 @@ function tocar(estadoAlPulsar) {
   else if (estado === 'jugando') soltarBolasPegadas();
 }
 
+// En la pantalla de inicio: sobre qué casilla de nivel está el dedo (0 = nivel 1), o null.
+// La zona que responde es un poco más grande que la casilla, para que sea fácil acertar.
+function casillaDeNivelEn(evento) {
+  if (estado !== 'inicio') return null;
+  const punto = puntoDeJuego(evento);
+  const margen = SELECTOR.hueco / 2;
+  for (let numero = 0; numero < NIVELES.length; numero++) {
+    const { x, y, lado } = casillaDeNivel(numero);
+    if (
+      punto.x >= x - margen && punto.x <= x + lado + margen &&
+      punto.y >= y - margen && punto.y <= y + lado + margen
+    ) {
+      return numero;
+    }
+  }
+  return null;
+}
+
+// Empieza la partida en el nivel de la casilla tocada, si ya se ha llegado a él.
+function elegirNivel(numero) {
+  if (performance.now() < toqueBloqueadoHasta) return;
+  if (numero + 1 > nivelAlcanzado) {
+    sonar.irrompible();  // casilla con candado: un "tin" y nada más
+    return;
+  }
+  sonar.pala();
+  nuevaPartida(numero);
+}
+
 // Qué estaba pasando cuando cada dedo se apoyó en la pantalla.
 const pulsaciones = new Map();
 
 function alPulsar(evento) {
   const boton = botonEn(evento);
-  pulsaciones.set(evento.pointerId, { estado, boton });
+  pulsaciones.set(evento.pointerId, { estado, boton, casilla: casillaDeNivelEn(evento) });
   if (!boton) moverPala(evento);
 }
 
@@ -1506,6 +1680,12 @@ function alSoltar(evento) {
   if (pulsacion && pulsacion.boton) {
     // El botón solo cuenta si el dedo se levanta sobre el mismo botón
     if (botonEn(evento) === pulsacion.boton) pulsarBoton(pulsacion.boton);
+    return;
+  }
+  if (estado === 'inicio') {
+    // La casilla solo cuenta si el dedo se apoya y se levanta sobre la misma
+    const casilla = casillaDeNivelEn(evento);
+    if (pulsacion && casilla !== null && casilla === pulsacion.casilla) elegirNivel(casilla);
     return;
   }
   tocar(pulsacion ? pulsacion.estado : estado);
